@@ -9,7 +9,8 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { createNodes, setNodes } = require('../build/lib/nodes');
-const { refreshUpdates } = require('../build/lib/updates');
+const { checkKernelUpdates, refreshUpdates } = require('../build/lib/updates');
+const { ProxmoxUtils } = require('../build/lib/proxmox');
 const { bytetoMb, used_level, prepareNameForId } = require('../build/lib/methods');
 
 const SID = 'proxmox.0.node_pve';
@@ -105,6 +106,66 @@ function makeAdapter(config = {}, proxmoxOverrides = {}) {
 }
 
 const online = { node: 'pve', type: 'node', status: 'online', cpu: 0.05, maxcpu: 8 };
+
+describe('Kernel-Update-Prüfung', () => {
+    it('weist ungültige Paketlisten statt einer leeren Liste zurück', async () => {
+        await assert.rejects(
+            ProxmoxUtils.prototype.getNodeUpdates.call({ _getData: async () => ({ data: null }) }, 'pve'),
+            /Invalid update list received for node pve/,
+        );
+    });
+
+    it('sammelt unterschiedliche Kernel-Versionen aller Nodes ohne Duplikate', async () => {
+        const adapter = makeAdapter();
+        const inst = {
+            nodeURL: 'cluster',
+            getNodes: async () => [online, { ...online, node: 'pve2' }],
+            getNodeUpdates: async node => node === 'pve'
+                ? [
+                    { Package: 'proxmox-kernel-6.8', Version: '6.8.12-10' },
+                    { Package: 'proxmox-kernel-6.8.12-10-pve-signed', Version: '6.8.12-10' },
+                    { Package: 'proxmox-default-kernel', Version: '1.1' },
+                    { Package: 'pve-manager', Version: '9.0.2' },
+                ]
+                : [{ Package: 'pve-kernel-6.8', Version: '6.8.12-11' }],
+        };
+        await checkKernelUpdates(adapter, [inst]);
+        assert.equal(adapter._states['info.newUpdate'], '6.8.12-10, 6.8.12-11');
+    });
+
+    it('leert den Datenpunkt, wenn kein Kernel-Update vorhanden ist', async () => {
+        const adapter = makeAdapter();
+        adapter._states['info.newUpdate'] = '6.8.12-10';
+        await checkKernelUpdates(adapter, [{
+            nodeURL: 'host',
+            getNodes: async () => [online],
+            getNodeUpdates: async () => UPDATES,
+        }]);
+        assert.equal(adapter._states['info.newUpdate'], '');
+    });
+
+    it('behält den alten Wert bei offline Nodes und fehlgeschlagenen Abfragen', async () => {
+        const adapter = makeAdapter();
+        adapter._states['info.newUpdate'] = '6.8.12-10';
+        await checkKernelUpdates(adapter, [
+            { nodeURL: 'offline', getNodes: async () => [{ ...online, status: 'offline' }] },
+            { nodeURL: 'error', getNodes: async () => { throw forbidden('Sys.Audit'); } },
+            { nodeURL: 'partial', getNodes: async () => [online], getNodeUpdates: async () => { throw forbidden('Sys.Audit'); } },
+        ]);
+        assert.equal(adapter._states['info.newUpdate'], '6.8.12-10');
+        assert.equal(adapter._logs.warn.length, 3);
+    });
+
+    it('gibt STOPPED ohne Warnung weiter', async () => {
+        const adapter = makeAdapter();
+        await assert.rejects(checkKernelUpdates(adapter, [{
+            nodeURL: 'host',
+            getNodes: async () => [online],
+            getNodeUpdates: async () => { throw new Error('STOPPED'); },
+        }]), /STOPPED/);
+        assert.equal(adapter._logs.warn.length, 0);
+    });
+});
 
 /** Wie nach createNodes: setNodes startet sonst neu, weil es den Node nicht kennt */
 async function created(adapter, node = online) {

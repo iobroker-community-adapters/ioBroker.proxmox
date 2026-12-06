@@ -15,6 +15,8 @@ declare global {
             requestStorageInformationBackup: boolean;
             /** Verfügbare Paket-Updates der Nodes lesen (`node_<name>.updates.*`) */
             requestUpdateInformation: boolean;
+            /** Stündlich nach verfügbaren Kernel-Updates suchen */
+            checkKernelUpdates: boolean;
             /** Abstand der Update-Prüfung in Minuten (Minimum 10) */
             updateCheckInterval: number;
             tableDevices: ProxmoxDeviceConfig[];

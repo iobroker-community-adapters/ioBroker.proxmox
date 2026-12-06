@@ -6,7 +6,7 @@ import * as _methods from './lib/methods';
 import * as _nodes from './lib/nodes';
 import { ProxmoxUtils } from './lib/proxmox';
 import * as translations from './lib/translations';
-import { refreshUpdates } from './lib/updates';
+import { checkKernelUpdates, refreshUpdates } from './lib/updates';
 import type {
     CustomStateType,
     KnownObjects,
@@ -27,6 +27,7 @@ const FIRST_POLL_DELAY_MS = 1000;
 
 /** Kleinstes Intervall der Update-Prüfung in Minuten */
 const MIN_UPDATE_CHECK_MINUTES = 10;
+const KERNEL_UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
     /** Die aktuell verarbeitete Instanz. Wird in sendRequest() und getNodes() umgesetzt. */
@@ -51,6 +52,7 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
 
     /** Zeitpunkt der letzten Update-Prüfung je Instanz, siehe isUpdateCheckDue() */
     private lastUpdateCheck = new Map<ProxmoxUtils, number>();
+    private kernelUpdateTimer: ioBroker.Timeout | undefined;
 
     public offlineResourceStatus: OfflineResourceStatus = {
         uptime: 0,
@@ -125,6 +127,9 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
                 );
                 return;
             }
+            if (!this.config.checkKernelUpdates) {
+                await this.setStateChangedAsync('info.newUpdate', { val: '', ack: true });
+            }
 
             this.proxmoxInstances = [];
 
@@ -166,6 +171,10 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
             // Muster eine Nachricht, Befehle würden doppelt ausgeführt.
             await this.subscribeStatesAsync('*');
 
+            if (this.config.checkKernelUpdates) {
+                this.scheduleKernelUpdateCheck(0);
+            }
+
             // Nicht erst nach dem Intervall: Bis zur ersten Abfrage steht info.connection auf false.
             // Ab der zweiten Abfrage gilt das konfigurierte Intervall.
             this.sendRequest(FIRST_POLL_DELAY_MS);
@@ -176,6 +185,24 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
             this.log.debug(`Auth error stack: ${err?.stack || 'n/a'}`);
             this.terminate(11);
         }
+    }
+
+    private scheduleKernelUpdateCheck(delay: number): void {
+        this.kernelUpdateTimer = this.setTimeout(async () => {
+            this.kernelUpdateTimer = undefined;
+            const started = Date.now();
+            try {
+                await checkKernelUpdates(this, this.proxmoxInstances);
+            } catch (err) {
+                if ((err as Error).message !== 'STOPPED') {
+                    this.log.warn(`Cannot check kernel updates: ${(err as Error).message}`);
+                }
+            } finally {
+                if (!this.stopping) {
+                    this.scheduleKernelUpdateCheck(Math.max(0, KERNEL_UPDATE_CHECK_MS - (Date.now() - started)));
+                }
+            }
+        }, delay);
     }
 
     private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
@@ -864,6 +891,10 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
                 this.log.debug('clearing request timeout');
                 this.clearTimeout(this.requestInterval);
                 this.requestInterval = null;
+            }
+            if (this.kernelUpdateTimer !== undefined) {
+                this.clearTimeout(this.kernelUpdateTimer);
+                this.kernelUpdateTimer = undefined;
             }
 
             // Alle VM/LXC-available auf false und connection auf false setzen

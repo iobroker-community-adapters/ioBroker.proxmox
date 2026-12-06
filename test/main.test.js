@@ -1635,6 +1635,63 @@ describe('Verfügbare Updates der Nodes', () => {
         assert.equal(reads(), 2, 'nach dem Intervall erneut');
     });
 
+    describe('Kernel-Update-Zeitplan', () => {
+        it('prüft sofort und plant die nächste Prüfung nach 60 Minuten unabhängig vom Polling', async () => {
+            const inst = makeProxmoxInstance({ checkKernelUpdates: true, requestUpdateInformation: false });
+            let reads = 0;
+            useProxmoxMock(inst, makeProxmoxMock({
+                getNodes: async () => [{ node: 'pve', type: 'node', status: 'online' }],
+                getNodeUpdates: async () => {
+                    reads++;
+                    return [{ Package: 'proxmox-kernel-6.8', Version: '6.8.12-10' }];
+                },
+            }));
+            inst.scheduleKernelUpdateCheck(0);
+            const first = inst._timers.find(t => t.delay === 0);
+            await first.fn();
+            assert.equal(reads, 1);
+            assert.equal(inst._states['info.newUpdate'].val, '6.8.12-10');
+            const hourly = inst._timers.find(t => t.delay >= 3599000 && t.delay <= 3600000);
+            assert.ok(hourly);
+            inst.sendRequest(1);
+            assert.equal(hourly.cancelled, false);
+            await hourly.fn();
+            assert.equal(reads, 2);
+        });
+
+        it('entfernt den geplanten Timer beim Stoppen', async () => {
+            const inst = makeProxmoxInstance({ checkKernelUpdates: true });
+            inst.scheduleKernelUpdateCheck(3600000);
+            const timer = inst._timers[0];
+            await new Promise(resolve => inst.onUnload(resolve));
+            assert.equal(timer.cancelled, true);
+        });
+
+        it('startet die Prüfung nur bei aktivierter Option', async () => {
+            const { ProxmoxUtils } = require('../build/lib/proxmox');
+            const originalTicket = ProxmoxUtils.prototype.ticket;
+            ProxmoxUtils.prototype.ticket = async () => {};
+            try {
+                for (const enabled of [false, true]) {
+                    const inst = makeProxmoxInstance({ checkKernelUpdates: enabled });
+                    inst.initConfig = async () => {
+                        inst.individualNodesList = [{ realmIp: '10.0.0.1', realmPort: 8006, realmUser: 'root', realmPassword: 'x', realm: 'pam' }];
+                        return true;
+                    };
+                    inst.readObjects = async () => {};
+                    inst.getNodes = async () => {};
+                    const delays = [];
+                    inst.scheduleKernelUpdateCheck = delay => delays.push(delay);
+                    await inst.onReady();
+                    assert.deepEqual(delays, enabled ? [0] : []);
+                    if (!enabled) assert.equal(inst._states['info.newUpdate'].val, '');
+                }
+            } finally {
+                ProxmoxUtils.prototype.ticket = originalTicket;
+            }
+        });
+    });
+
     it('liest ohne die Option keine Updates', async () => {
         const { inst, reads } = setup({ requestUpdateInformation: false });
 

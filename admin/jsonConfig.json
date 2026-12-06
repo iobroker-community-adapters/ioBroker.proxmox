@@ -279,6 +279,16 @@
             "type": "panel",
             "label": "settings",
             "items": {
+                "checkKernelUpdates": {
+                    "type": "checkbox",
+                    "label": "Check for new kernel versions",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
                 "cleanup_header": {
                     "type": "header",
                     "text": "cleanup",

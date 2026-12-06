@@ -354,6 +354,7 @@
     "requestStorageInformation": true,
     "requestStorageInformationBackup": false,
     "requestUpdateInformation": false,
+    "checkKernelUpdates": false,
     "updateCheckInterval": 60,
     "tableDevices": []
   },
@@ -374,6 +375,19 @@
           "pl": "Informacja",
           "zh-cn": "信息"
         }
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.newUpdate",
+      "type": "state",
+      "common": {
+        "name": "Available kernel version",
+        "role": "text",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
       },
       "native": {}
     },

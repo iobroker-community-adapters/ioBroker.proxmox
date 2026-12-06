@@ -318,7 +318,10 @@ export class ProxmoxUtils {
      */
     public async getNodeUpdates(node: string): Promise<ProxmoxAptUpdate[]> {
         const data = await this._getData<ProxmoxAptUpdate[]>(`/nodes/${node}/apt/update`, 'get', null, false, 'node');
-        return Array.isArray(data?.data) ? data.data : [];
+        if (!Array.isArray(data?.data)) {
+            throw new Error(`Invalid update list received for node ${node}`);
+        }
+        return data.data;
     }
 
     /**

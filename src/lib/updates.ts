@@ -30,6 +30,60 @@ function errorText(err: unknown): string {
 }
 
 /**
+ * Liest Kernel-Paketversionen aller Nodes. Bei unvollständiger Abfrage bleibt der alte State erhalten.
+ *
+ * @param ctx - Adapter-Instanz
+ * @param instances - konfigurierte Proxmox-Instanzen
+ */
+export async function checkKernelUpdates(
+    ctx: ProxmoxAdapterContext & { stopping: boolean },
+    instances: ProxmoxUtils[],
+): Promise<void> {
+    const versions = new Set<string>();
+    let complete = instances.length > 0;
+    for (const inst of instances) {
+        try {
+            const nodes = await withTimeout(ctx, () => inst.getNodes());
+            if (!nodes.length) {
+                ctx.log.warn(`Cannot check kernel updates on ${inst.nodeURL}: no nodes returned`);
+                complete = false;
+            }
+            for (const node of nodes) {
+                if (node.status !== 'online') {
+                    ctx.log.warn(`Cannot check kernel updates on node ${node.node}: node is ${node.status}`);
+                    complete = false;
+                    continue;
+                }
+                try {
+                    const updates = await withTimeout(ctx, () => inst.getNodeUpdates(node.node));
+                    for (const pkg of updates) {
+                        if (/^(?:proxmox|pve)-kernel-\d/.test(pkg.Package) && pkg.Version) {
+                            versions.add(pkg.Version);
+                        }
+                    }
+                } catch (err) {
+                    if ((err as Error).message === 'STOPPED') {
+                        throw err;
+                    }
+                    complete = false;
+                    ctx.log.warn(`Cannot check kernel updates on node ${node.node}: ${errorText(err)}`);
+                }
+            }
+        } catch (err) {
+            if ((err as Error).message === 'STOPPED') {
+                throw err;
+            }
+            complete = false;
+            ctx.log.warn(`Cannot check kernel updates on ${inst.nodeURL}: ${errorText(err)}`);
+        }
+    }
+    if (complete && !ctx.stopping) {
+        const value = [...versions].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(', ');
+        await ctx.setStateChangedAsync('info.newUpdate', { val: value, ack: true });
+    }
+}
+
+/**
  * Wartet über einen Adapter-Timer. Fährt der Adapter herunter, geht es sofort weiter, und der nächste
  * API-Aufruf bricht mit STOPPED ab.
  *
