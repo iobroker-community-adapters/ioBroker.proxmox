@@ -97,6 +97,7 @@
     },
     "connectionType": "local",
     "dataSource": "poll",
+    "declareUsedResources": false,
     "messages": [
       {
         "condition": {
