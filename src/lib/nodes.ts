@@ -6,7 +6,7 @@ import { createUpdateObjects, removeUpdateObjects, setUpdateStates } from './upd
 /**
  * Text für den State `smart` einer Disk.
  * NVMe/SAS: Proxmox liefert den Text von smartctl in `text`.
- * ATA: Proxmox liefert nur die Liste `attributes`. Daraus wird eine Tabelle mit Kopfzeile und einer Zeile je
+ * ATA: Proxmox liefert nur die Liste `attributes`. Daraus wird eine Tabelle (ID, NAME, VALUE, WORST, THRESH, FAIL, RAW) mit Kopfzeile und einer Zeile je
  * Attribut, Spalten durch Tab getrennt. RAW steht zuletzt, weil der Rohwert Leerzeichen enthalten kann.
  *
  * @param data - `data` aus GET /nodes/{node}/disks/smart
@@ -24,10 +24,11 @@ function getSmartText(data: ProxmoxDiskSmartData | undefined): string | undefine
                 attr.normalized ?? attr.value ?? '',
                 attr.worst ?? '',
                 attr.threshold ?? '',
+                attr.fail ?? '',
                 attr.raw ?? '',
             ].join('\t'),
         );
-        return ['ID\tNAME\tVALUE\tWORST\tTHRESH\tRAW', ...rows].join('\n');
+        return ['ID\tNAME\tVALUE\tWORST\tTHRESH\tFAIL\tRAW', ...rows].join('\n');
     }
     return undefined;
 }

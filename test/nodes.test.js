@@ -315,12 +315,12 @@ describe('SMART-Text', () => {
         },
     };
     const ataText = [
-        'ID\tNAME\tVALUE\tWORST\tTHRESH\tRAW',
-        '5\tReallocated_Sector_Ct\t100\t100\t0\t0',
-        '173\tAverage_PE_Cycles_TLC\t100\t100\t0\t91',
-        '194\tTemperature_Celsius\t67\t47\t0\t33 (Min/Max 20/53)',
-        '230\tMedia_Wearout_Indicator\t9\t9\t0\t0x00b2014a0002',
-        '241\tHost_Writes_GiB\t253\t253\t0\t23456',
+        'ID\tNAME\tVALUE\tWORST\tTHRESH\tFAIL\tRAW',
+        '5\tReallocated_Sector_Ct\t100\t100\t0\t-\t0',
+        '173\tAverage_PE_Cycles_TLC\t100\t100\t0\t-\t91',
+        '194\tTemperature_Celsius\t67\t47\t0\t-\t33 (Min/Max 20/53)',
+        '230\tMedia_Wearout_Indicator\t9\t9\t0\t-\t0x00b2014a0002',
+        '241\tHost_Writes_GiB\t253\t253\t0\t-\t23456',
     ].join('\n');
 
     function makeDiskAdapter(smart, diskOverrides = {}) {
@@ -344,9 +344,9 @@ describe('SMART-Text', () => {
 
         const rows = adapter._states[sid].split('\n').slice(1).map(line => line.split('\t'));
         const byId = Object.fromEntries(rows.map(cols => [cols[0], cols]));
-        assert.ok(rows.every(cols => cols.length === 6));
-        assert.equal(byId['173'][5], '91');
-        assert.equal(byId['241'][5], '23456');
+        assert.ok(rows.every(cols => cols.length === 7));
+        assert.equal(byId['173'][6], '91');
+        assert.equal(byId['241'][6], '23456');
     });
 
     it('nutzt value, wenn normalized fehlt (ältere Proxmox-Versionen)', async () => {
@@ -355,7 +355,35 @@ describe('SMART-Text', () => {
         });
         await adapter.createNodes([makeNode()]);
 
-        assert.equal(adapter._states[sid], 'ID\tNAME\tVALUE\tWORST\tTHRESH\tRAW\n241\tHost_Writes_GiB\t253\t253\t0\t23456');
+        assert.equal(adapter._states[sid], 'ID\tNAME\tVALUE\tWORST\tTHRESH\tFAIL\tRAW\n241\tHost_Writes_GiB\t253\t253\t0\t\t23456');
+    });
+
+    it('zeigt FAIL, wenn ein Attribut unter den Schwellwert fällt (FAILING_NOW, In_the_past)', async () => {
+        const adapter = makeDiskAdapter({
+            data: {
+                type: 'ata',
+                attributes: [
+                    { id: '  5', name: 'Reallocated_Sector_Ct', normalized: 1, worst: 1, threshold: 10, fail: 'FAILING_NOW', raw: '2032' },
+                    { id: '190', name: 'Airflow_Temperature_Cel', normalized: 40, worst: 30, threshold: 45, fail: 'In_the_past', raw: '60' },
+                ],
+            },
+        });
+        await adapter.createNodes([makeNode()]);
+
+        const rows = adapter._states[sid].split('\n').slice(1).map(line => line.split('\t'));
+        assert.deepEqual(rows.map(cols => cols[5]), ['FAILING_NOW', 'In_the_past']);
+    });
+
+    it('Grenzfälle: normalized 0 bleibt 0, id als Zahl, text hat Vorrang vor attributes', async () => {
+        let adapter = makeDiskAdapter({
+            data: { type: 'ata', attributes: [{ id: 9, name: 'Power_On_Hours', normalized: 0, value: 99, worst: 0, threshold: 0, fail: '-', raw: '1' }] },
+        });
+        await adapter.createNodes([makeNode()]);
+        assert.equal(adapter._states[sid], 'ID\tNAME\tVALUE\tWORST\tTHRESH\tFAIL\tRAW\n9\tPower_On_Hours\t0\t0\t0\t-\t1');
+
+        adapter = makeDiskAdapter({ data: { type: 'text', text: 'smartctl text', attributes: ataSmart.data.attributes } });
+        await adapter.createNodes([makeNode()]);
+        assert.equal(adapter._states[sid], 'smartctl text');
     });
 
     it('setNodes schreibt die Tabelle nur per setStateChangedAsync', async () => {
