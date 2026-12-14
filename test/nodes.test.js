@@ -293,3 +293,112 @@ describe('Button-Abos (#703)', () => {
         assert.deepEqual(subscribed, []);
     });
 });
+
+// ─── SMART-Text ───────────────────────────────────────────────────────────────
+
+describe('SMART-Text', () => {
+    const disk = { devpath: '/dev/sda', type: 'ssd', health: 'PASSED', wearout: 91, model: 'WDC WDS500G1R0A' };
+    const sid  = 'proxmox.0.node_pve.disk_sda.smart';
+
+    // Aufbau wie von PVE::Diskmanage::get_smart_data für ATA: id rechtsbündig, raw als Text
+    const ataSmart = {
+        data: {
+            type: 'ata',
+            health: 'PASSED',
+            attributes: [
+                { id: '  5', name: 'Reallocated_Sector_Ct',   flags: '-O--CK', value: 100, normalized: 100, worst: 100, threshold: 0, fail: '-', raw: '0' },
+                { id: '173', name: 'Average_PE_Cycles_TLC',   flags: '-O--CK', value: 100, normalized: 100, worst: 100, threshold: 0, fail: '-', raw: '91' },
+                { id: '194', name: 'Temperature_Celsius',     flags: '-O---K', value: 67,  normalized: 67,  worst: 47,  threshold: 0, fail: '-', raw: '33 (Min/Max 20/53)' },
+                { id: '230', name: 'Media_Wearout_Indicator', flags: '-O--CK', value: 9,   normalized: 9,   worst: 9,   threshold: 0, fail: '-', raw: '0x00b2014a0002' },
+                { id: '241', name: 'Host_Writes_GiB',         flags: '-O--CK', value: 253, normalized: 253, worst: 253, threshold: 0, fail: '-', raw: '23456' },
+            ],
+        },
+    };
+    const ataText = [
+        'ID\tNAME\tVALUE\tWORST\tTHRESH\tRAW',
+        '5\tReallocated_Sector_Ct\t100\t100\t0\t0',
+        '173\tAverage_PE_Cycles_TLC\t100\t100\t0\t91',
+        '194\tTemperature_Celsius\t67\t47\t0\t33 (Min/Max 20/53)',
+        '230\tMedia_Wearout_Indicator\t9\t9\t0\t0x00b2014a0002',
+        '241\tHost_Writes_GiB\t253\t253\t0\t23456',
+    ].join('\n');
+
+    function makeDiskAdapter(smart, diskOverrides = {}) {
+        const adapter = makeAdapter({ config: { requestDiskInformation: true } });
+        adapter.proxmox.getNodeDisks      = async () => [{ ...disk, ...diskOverrides }];
+        adapter.proxmox.getNodeDisksSmart = async () => smart;
+        return adapter;
+    }
+
+    it('createNodes legt smart für eine SATA-SSD als Tabelle an', async () => {
+        const adapter = makeDiskAdapter(ataSmart);
+        await adapter.createNodes([makeNode()]);
+
+        assert.ok(adapter.objects[sid], 'smart soll angelegt werden');
+        assert.equal(adapter._states[sid], ataText);
+    });
+
+    it('die Tabelle lässt sich je Zeile über Tab zerlegen (173 und 241)', async () => {
+        const adapter = makeDiskAdapter(ataSmart);
+        await adapter.createNodes([makeNode()]);
+
+        const rows = adapter._states[sid].split('\n').slice(1).map(line => line.split('\t'));
+        const byId = Object.fromEntries(rows.map(cols => [cols[0], cols]));
+        assert.ok(rows.every(cols => cols.length === 6));
+        assert.equal(byId['173'][5], '91');
+        assert.equal(byId['241'][5], '23456');
+    });
+
+    it('nutzt value, wenn normalized fehlt (ältere Proxmox-Versionen)', async () => {
+        const adapter = makeDiskAdapter({
+            data: { type: 'ata', attributes: [{ id: '241', name: 'Host_Writes_GiB', value: 253, worst: 253, threshold: 0, raw: '23456' }] },
+        });
+        await adapter.createNodes([makeNode()]);
+
+        assert.equal(adapter._states[sid], 'ID\tNAME\tVALUE\tWORST\tTHRESH\tRAW\n241\tHost_Writes_GiB\t253\t253\t0\t23456');
+    });
+
+    it('setNodes schreibt die Tabelle nur per setStateChangedAsync', async () => {
+        const adapter = makeDiskAdapter(ataSmart);
+        adapter.objects['proxmox.0.node_pve'] = { type: 'channel', native: { type: 'node' } };
+        const smartCalls = [];
+        const origFn = adapter.setStateChangedAsync.bind(adapter);
+        adapter.setStateChangedAsync = async (id, val) => {
+            if (id === sid) smartCalls.push(val);
+            return origFn(id, val);
+        };
+        adapter.setStateAsync = async () => assert.fail('setStateAsync darf nicht aufgerufen werden');
+
+        await adapter.setNodes([makeNode()]);
+
+        assert.deepEqual(smartCalls, [{ val: ataText, ack: true }]);
+    });
+
+    it('NVMe: smart enthält weiterhin den Text von Proxmox', async () => {
+        const nvmeText = 'SMART/Health Information (NVMe Log 0x02)\nCritical Warning:                   0x00\nPercentage Used:                    3%\n';
+        const adapter = makeDiskAdapter({ data: { type: 'text', health: 'PASSED', text: nvmeText, wearout: 97 } }, { devpath: '/dev/nvme0n1', type: 'nvme' });
+        await adapter.createNodes([makeNode()]);
+
+        assert.equal(adapter._states['proxmox.0.node_pve.disk_nvme0n1.smart'], nvmeText);
+    });
+
+    it('ohne text und ohne Attribute wird kein smart angelegt', async () => {
+        for (const smart of [null, { data: { type: 'ata', health: 'PASSED' } }, { data: { type: 'ata', attributes: [] } }]) {
+            const adapter = makeDiskAdapter(smart);
+            await adapter.createNodes([makeNode()]);
+
+            assert.equal(adapter.objects[sid], undefined, JSON.stringify(smart));
+            assert.equal(adapter._states[sid], undefined);
+        }
+    });
+
+    it('Disk mit health UNKNOWN: SMART wird nicht abgefragt', async () => {
+        let asked = false;
+        const adapter = makeDiskAdapter(ataSmart, { health: 'UNKNOWN' });
+        adapter.proxmox.getNodeDisksSmart = async () => { asked = true; return ataSmart; };
+        await adapter.createNodes([makeNode()]);
+
+        assert.equal(asked, false);
+        assert.equal(adapter.objects[sid], undefined);
+    });
+});

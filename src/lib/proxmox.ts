@@ -8,6 +8,7 @@ import type {
     ProxmoxClusterResource,
     ProxmoxDisk,
     ProxmoxDiskSmart,
+    ProxmoxDiskSmartData,
     ProxmoxHAEntry,
     ProxmoxNode,
     ProxmoxNodeConfig,
@@ -162,7 +163,7 @@ export class ProxmoxUtils {
     public async getNodeDisksSmart(node: string, disk: string): Promise<ProxmoxDiskSmart | null> {
         const cacheKey = `/nodes/${node}/disks/smart?disk=${disk}`;
         try {
-            const data = await this._getData<{ text?: string }>(cacheKey, 'get', null, false, 'disk');
+            const data = await this._getData<ProxmoxDiskSmartData>(cacheKey, 'get', null, false, 'disk');
             if (data && typeof data === 'object') {
                 return data;
             }

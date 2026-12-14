@@ -72,8 +72,32 @@ export interface ProxmoxDisk {
     model?: string;
 }
 
+/** Ein ATA-Attribut aus GET /nodes/{node}/disks/smart (siehe PVE::Diskmanage::get_smart_data) */
+export interface ProxmoxSmartAttribute {
+    /** Wie von smartctl ausgegeben, rechtsbündig mit Leerzeichen, z. B. `'  5'` */
+    id?: string;
+    name?: string;
+    flags?: string;
+    /** Veraltet, gleicher Wert wie `normalized` */
+    value?: number;
+    normalized?: number;
+    worst?: number;
+    threshold?: number;
+    fail?: string;
+    /** Rohwert als Text, kann Leerzeichen enthalten, z. B. `'33 (Min/Max 20/45)'` */
+    raw?: string;
+}
+
+/** Daten von GET /nodes/{node}/disks/smart. NVMe/SAS liefern `text`, ATA liefert `attributes`. */
+export interface ProxmoxDiskSmartData {
+    type?: string;
+    health?: string;
+    text?: string;
+    attributes?: ProxmoxSmartAttribute[];
+}
+
 /** GET /nodes/{node}/disks/smart */
-export type ProxmoxDiskSmart = ProxmoxApiResponse<{ text?: string }>;
+export type ProxmoxDiskSmart = ProxmoxApiResponse<ProxmoxDiskSmartData>;
 
 /** GET /nodes/{node}/apt/update: ein Paket, für das es ein Update gibt */
 export interface ProxmoxAptUpdate {
