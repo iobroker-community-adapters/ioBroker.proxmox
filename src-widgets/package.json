@@ -17,7 +17,7 @@
         "@iobroker/types-vis-2": "~2.20.5",
         "@module-federation/vite": "^1.23.5",
         "@mui/icons-material": "^9.5.0",
-        "@mui/material": "^9.5.0",
+        "@mui/material": "^9.6.0",
         "@mui/system": "^9.5.0",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
