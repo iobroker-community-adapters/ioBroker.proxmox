@@ -1,7 +1,37 @@
 import { formatUptime, getHostSuffix, withTimeout } from './methods';
 import { nodeButtonLabels, stateNames } from './translations';
-import type { ProxmoxAdapterContext, ProxmoxNode } from './types';
+import type { ProxmoxAdapterContext, ProxmoxDiskSmartData, ProxmoxNode } from './types';
 import { createUpdateObjects, removeUpdateObjects, setUpdateStates } from './updates';
+
+/**
+ * Text für den State `smart` einer Disk.
+ * NVMe/SAS: Proxmox liefert den Text von smartctl in `text`.
+ * ATA: Proxmox liefert nur die Liste `attributes`. Daraus wird eine Tabelle (ID, NAME, VALUE, WORST, THRESH, FAIL, RAW) mit Kopfzeile und einer Zeile je
+ * Attribut, Spalten durch Tab getrennt. RAW steht zuletzt, weil der Rohwert Leerzeichen enthalten kann.
+ *
+ * @param data - `data` aus GET /nodes/{node}/disks/smart
+ * @returns den Text oder `undefined`, wenn Proxmox nichts davon liefert
+ */
+function getSmartText(data: ProxmoxDiskSmartData | undefined): string | undefined {
+    if (data?.text) {
+        return data.text;
+    }
+    if (Array.isArray(data?.attributes) && data.attributes.length) {
+        const rows = data.attributes.map(attr =>
+            [
+                String(attr.id ?? '').trim(),
+                attr.name ?? '',
+                attr.normalized ?? attr.value ?? '',
+                attr.worst ?? '',
+                attr.threshold ?? '',
+                attr.fail ?? '',
+                attr.raw ?? '',
+            ].join('\t'),
+        );
+        return ['ID\tNAME\tVALUE\tWORST\tTHRESH\tFAIL\tRAW', ...rows].join('\n');
+    }
+    return undefined;
+}
 
 /**
  * Setzt Disk-States für einen Node (create oder set).
@@ -59,11 +89,12 @@ async function processDiskStates(
             }
             try {
                 const smart = await withTimeout(ctx, () => ctx.proxmox!.getNodeDisksSmart(nodeName, devpath));
-                if (smart?.data?.text) {
+                const smartText = getSmartText(smart?.data);
+                if (smartText) {
                     if (createObjects) {
-                        await ctx.createCustomState(sid, `${diskPath}.smart`, 'text', smart.data.text);
+                        await ctx.createCustomState(sid, `${diskPath}.smart`, 'text', smartText);
                     } else {
-                        await ctx.setStateChangedAsync(`${sid}.${diskPath}.smart`, { val: smart.data.text, ack: true });
+                        await ctx.setStateChangedAsync(`${sid}.${diskPath}.smart`, { val: smartText, ack: true });
                     }
                 }
             } catch (smartErr) {
