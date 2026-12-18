@@ -6,7 +6,7 @@
  */
 
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Box,
     Button,
@@ -19,7 +19,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import { PlayArrow, Schedule, Stop } from '@mui/icons-material';
+import { PlayArrow, RestartAlt, Schedule, Stop } from '@mui/icons-material';
 import { I18n } from '@iobroker/gui-components';
 import type { Connection } from '@iobroker/gui-components';
 
@@ -28,7 +28,7 @@ import { MachineIcon } from './MachineIcon';
 
 export type StopCommand = 'shutdown' | 'stop';
 
-type Command = 'start' | StopCommand;
+type Command = 'start' | StopCommand | 'reboot';
 
 interface MachineCardProps {
     socket: Connection;
@@ -44,13 +44,18 @@ interface MachineCardProps {
     /** URL of an image, it takes precedence over the icon */
     image?: string;
     stopCommand: StopCommand;
+    showReboot: boolean;
     askConfirmation: boolean;
     /** In the editor of vis-2 a click selects the widget, it must not stop a machine */
     readOnly: boolean;
 }
 
-/** The status a command leads to */
-const TARGET_STATUS: Record<Command, string> = { start: 'running', shutdown: 'stopped', stop: 'stopped' };
+/** The status a command leads to. A reboot keeps the status, it is detected by the uptime. */
+const TARGET_STATUS: Record<Exclude<Command, 'reboot'>, string> = {
+    start: 'running',
+    shutdown: 'stopped',
+    stop: 'stopped',
+};
 
 /**
  * If the status does not change, the controls are released again after this time. A failed command is
@@ -198,7 +203,7 @@ export function UsageBar({
 
 export function MachineCard(props: MachineCardProps): React.JSX.Element {
     const { socket, machineId, title, showControls, showDetails, showUptime, showIcon, icon, image } = props;
-    const { stopCommand, askConfirmation, readOnly } = props;
+    const { stopCommand, showReboot, askConfirmation, readOnly } = props;
 
     const values = useMachineStates(socket, machineId);
     const machine = useMachine(socket, machineId);
@@ -207,13 +212,15 @@ export function MachineCard(props: MachineCardProps): React.JSX.Element {
     const uptime = formatUptime(values.uptime);
 
     const [pending, setPending] = useState<Command | null>(null);
-    const [confirming, setConfirming] = useState(false);
+    const [confirming, setConfirming] = useState<Command | null>(null);
     const [error, setError] = useState(false);
+    /** The uptime when the reboot was sent: the reboot is done when the uptime starts again */
+    const rebootUptime = useRef<number | null>(null);
 
     // Another machine has nothing in progress
     useEffect(() => {
         setPending(null);
-        setConfirming(false);
+        setConfirming(null);
         setError(false);
     }, [machineId]);
 
@@ -221,7 +228,7 @@ export function MachineCard(props: MachineCardProps): React.JSX.Element {
         if (!pending) {
             return;
         }
-        if (status === TARGET_STATUS[pending]) {
+        if (pending !== 'reboot' && status === TARGET_STATUS[pending]) {
             setPending(null);
             return;
         }
@@ -229,10 +236,24 @@ export function MachineCard(props: MachineCardProps): React.JSX.Element {
         return () => clearTimeout(timer);
     }, [pending, status]);
 
+    useEffect(() => {
+        if (
+            pending === 'reboot' &&
+            rebootUptime.current !== null &&
+            typeof values.uptime === 'number' &&
+            values.uptime < rebootUptime.current
+        ) {
+            setPending(null);
+        }
+    }, [pending, values.uptime]);
+
     const send = (command: Command): void => {
-        setConfirming(false);
+        setConfirming(null);
         setError(false);
         setPending(command);
+        if (command === 'reboot') {
+            rebootUptime.current = typeof values.uptime === 'number' ? values.uptime : null;
+        }
         socket.setState(`${machineId}.${command}`, true, false).catch(() => {
             setPending(null);
             setError(true);
@@ -241,6 +262,7 @@ export function MachineCard(props: MachineCardProps): React.JSX.Element {
 
     const canStart = !readOnly && !pending && status === 'stopped';
     const canStop = !readOnly && !pending && (status === 'running' || status === 'paused' || status === 'suspended');
+    const canReboot = !readOnly && !pending && status === 'running';
 
     const statusLabel = KNOWN_STATUS.includes(status)
         ? I18n.t(`proxmox_status_${status}`)
@@ -346,37 +368,64 @@ export function MachineCard(props: MachineCardProps): React.JSX.Element {
                         color={stopCommand === 'stop' ? 'error' : 'primary'}
                         startIcon={<Stop />}
                         disabled={!canStop}
-                        onClick={() => (askConfirmation ? setConfirming(true) : send(stopCommand))}
+                        onClick={() => (askConfirmation ? setConfirming(stopCommand) : send(stopCommand))}
                     >
                         {I18n.t('proxmox_stop')}
                     </Button>
+                    {showReboot ? (
+                        <Button
+                            variant="contained"
+                            size="small"
+                            color="warning"
+                            startIcon={<RestartAlt />}
+                            disabled={!canReboot}
+                            onClick={() => (askConfirmation ? setConfirming('reboot') : send('reboot'))}
+                        >
+                            {I18n.t('proxmox_reboot')}
+                        </Button>
+                    ) : null}
                 </Box>
             ) : null}
 
             {confirming ? (
                 <Dialog
                     open
-                    onClose={() => setConfirming(false)}
+                    onClose={() => setConfirming(null)}
                 >
                     <DialogContent>
                         <DialogContentText>
-                            {I18n.t(stopCommand === 'stop' ? 'proxmox_confirm_hard' : 'proxmox_confirm_shutdown', name)}
+                            {confirming === 'reboot'
+                                ? I18n.t('proxmox_confirm_reboot', name)
+                                : I18n.t(
+                                      stopCommand === 'stop' ? 'proxmox_confirm_hard' : 'proxmox_confirm_shutdown',
+                                      name,
+                                  )}
                         </DialogContentText>
                     </DialogContent>
                     <DialogActions>
                         <Button
                             color="inherit"
-                            onClick={() => setConfirming(false)}
+                            onClick={() => setConfirming(null)}
                         >
                             {I18n.t('proxmox_cancel')}
                         </Button>
-                        <Button
-                            variant="contained"
-                            color={stopCommand === 'stop' ? 'error' : 'primary'}
-                            onClick={() => send(stopCommand)}
-                        >
-                            {I18n.t('proxmox_stop')}
-                        </Button>
+                        {confirming === 'reboot' ? (
+                            <Button
+                                variant="contained"
+                                color="warning"
+                                onClick={() => send('reboot')}
+                            >
+                                {I18n.t('proxmox_reboot')}
+                            </Button>
+                        ) : (
+                            <Button
+                                variant="contained"
+                                color={stopCommand === 'stop' ? 'error' : 'primary'}
+                                onClick={() => send(stopCommand)}
+                            >
+                                {I18n.t('proxmox_stop')}
+                            </Button>
+                        )}
                     </DialogActions>
                 </Dialog>
             ) : null}

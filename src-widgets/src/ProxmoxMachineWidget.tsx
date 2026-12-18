@@ -30,6 +30,7 @@ interface MachineRxData {
     /** Image file, it takes precedence over the icon */
     image: string;
     stopCommand: StopCommand;
+    showReboot: boolean;
     askConfirmation: boolean;
     noCard: boolean;
 }
@@ -93,6 +94,13 @@ export default class ProxmoxMachineWidget extends (window.visRxWidget as typeof 
                                 { value: 'stop', label: 'stop_hard' },
                             ],
                             default: 'shutdown',
+                            hidden: 'data.showControls === false',
+                        },
+                        {
+                            name: 'showReboot',
+                            label: 'show_reboot',
+                            type: 'checkbox',
+                            default: false,
                             hidden: 'data.showControls === false',
                         },
                         {
@@ -174,7 +182,7 @@ export default class ProxmoxMachineWidget extends (window.visRxWidget as typeof 
 
         const { machine, machineTitle, showControls, showDetails, stopCommand, askConfirmation, noCard } =
             this.state.rxData;
-        const { showUptime, showIcon, icon, image } = this.state.rxData;
+        const { showUptime, showIcon, icon, image, showReboot } = this.state.rxData;
 
         const content = (
             <Box
@@ -199,6 +207,7 @@ export default class ProxmoxMachineWidget extends (window.visRxWidget as typeof 
                         icon={icon}
                         image={this.getImageUrl(image)}
                         stopCommand={stopCommand === 'stop' ? 'stop' : 'shutdown'}
+                        showReboot={!!showReboot}
                         askConfirmation={askConfirmation !== false}
                         readOnly={!!this.props.editMode}
                     />
