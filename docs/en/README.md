@@ -32,6 +32,11 @@ If nodes report different versions, they are listed separated by commas. If a no
 the last value is retained. Disabling the option clears the value.
 The check requires `Sys.Audit` and reads the existing package index; it does not refresh it or install updates.
 
+## Connection state
+
+`info.connection` is `true` if at least one Proxmox node answered the last request.
+`info.unreachable` (role `indicator.maintenance.unreach`) always contains the inverted value and is used by the type detector to detect the offline state.
+
 ## vis-2 widget
 
 The widget set "Proxmox" contains a widget for one VM or container. Select the machine from the list. The widget shows the state, uptime, CPU and RAM, and has buttons to start and stop the machine.
