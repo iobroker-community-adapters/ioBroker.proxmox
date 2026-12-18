@@ -41,6 +41,7 @@ Control and use data from your Proxmox VE
 - (bluefox) Added a notice about the changed object IDs for users updating from 2.x (#717)
 - (bluefox) Added `declareUsedResources: false`, so js-controller 8 no longer registers the Proxmox API port as a port used by the adapter (#730)
 - (Brainbug01) Filled the `smart` state of SATA disks with a tab-separated table of their SMART attributes (ID, name, value, worst, threshold, fail, raw). Before, only NVMe and SAS disks got this state
+- (GermanBluefox) (enhancement) VIS2 widget: optional reboot button with confirmation (#729)
 
 ### 3.0.0 (2026-11-08)
 - (copilot) Adapter requires node.js >= 22.19.0 now
