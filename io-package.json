@@ -417,6 +417,31 @@
       "native": {}
     },
     {
+      "_id": "info.unreachable",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Device is not reachable",
+          "de": "Gerät nicht erreichbar",
+          "ru": "Устройство недоступно",
+          "pt": "Dispositivo não acessível",
+          "nl": "Apparaat niet bereikbaar",
+          "fr": "Appareil injoignable",
+          "it": "Dispositivo non raggiungibile",
+          "es": "Dispositivo no accesible",
+          "pl": "Urządzenie nieosiągalne",
+          "uk": "Пристрій недоступний",
+          "zh-cn": "设备无法访问"
+        },
+        "role": "indicator.maintenance.unreach",
+        "type": "boolean",
+        "read": true,
+        "write": false,
+        "def": true
+      },
+      "native": {}
+    },
+    {
       "_id": "info.node",
       "type": "state",
       "common": {

@@ -34,6 +34,7 @@ Control and use data from your Proxmox VE
 	### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (GermanBluefox) Added the state `unreachable` with the role `indicator.maintenance.unreach` (inverted `reachable`) for the type detector (#728)
 - (copilot) Added an optional hourly check for available kernel updates in `info.newUpdate`
 - (bluefox) Added the detection of available package updates of the nodes (`node_<name>.updates`)
 - (bluefox) Added the vis-2 widget "Proxmox node" with the available updates and a button to refresh them

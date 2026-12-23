@@ -450,6 +450,10 @@ describe('onUnload()', () => {
             calls.some(c => c[0] === 'info.connection' && c[1]?.val === false),
             'info.connection soll auf false gesetzt werden'
         );
+        assert.ok(
+            calls.some(c => c[0] === 'info.unreachable' && c[1]?.val === true),
+            'info.unreachable soll auf true gesetzt werden'
+        );
     });
 
     it('setzt available=false für alle qemu/lxc-Objekte beim Stopp', async () => {

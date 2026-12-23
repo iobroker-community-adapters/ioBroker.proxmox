@@ -116,6 +116,7 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
     private async onReady(): Promise<void> {
         try {
             await this.setStateAsync('info.connection', { val: false, ack: true });
+            await this.setStateAsync('info.unreachable', { val: true, ack: true });
             await this.setStateAsync('info.webhookNotification', { val: '', ack: true });
             this.subscribeForeignStates('info.webhookNotification');
 
@@ -438,6 +439,7 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
             }
 
             await this.setStateChangedAsync('info.connection', { val: anySuccess, ack: true });
+            await this.setStateChangedAsync('info.unreachable', { val: !anySuccess, ack: true });
 
             // Collect connected node info as "ip:port" strings from the currently active nodeURL
             const nodeAddresses: string[] = [];
@@ -901,6 +903,7 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
             const statePromises: Promise<unknown>[] = [];
 
             statePromises.push(this.setStateAsync('info.connection', { val: false, ack: true }).catch(() => {}));
+            statePromises.push(this.setStateAsync('info.unreachable', { val: true, ack: true }).catch(() => {}));
 
             for (const fullId of Object.keys(this.objects)) {
                 const obj = this.objects[fullId];
