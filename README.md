@@ -33,7 +33,7 @@ Control and use data from your Proxmox VE
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.1.0 (2026-12-23)
 - (bluefox) Added the option "Request available updates" (off by default): the available package updates of the nodes in `node_<name>.updates`, with a button to refresh the package index. The Proxmox user needs the permission `Sys.Audit`, for the button also `Sys.Modify`
 - (bluefox) The device manager shows the number of available updates in the details of a node
 - (copilot) Added the option "Check for new kernel versions" (off by default): writes the available kernel updates of the nodes to `info.newUpdate`, at the start and every hour
@@ -70,10 +70,6 @@ Control and use data from your Proxmox VE
 
 ### 2.6.1 (2026-05-21)
 * (arteck) fix reconnect
-
-### 2.6.0 (2026-05-13)
-* (arteck) fix high i/o
-* (copilot) Adapter requires node.js >= 22 now
 
 Older changes can be found in [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 

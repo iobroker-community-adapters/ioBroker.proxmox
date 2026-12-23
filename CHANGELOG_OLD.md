@@ -1,8 +1,12 @@
 # Older changes
+## 2.6.0 (2026-05-13)
+* (arteck) fix high i/o
+* (copilot) Adapter requires node.js >= 22 now
+
+
 ## 2.5.5 (2026-05-09)
 * (arteck) fix ceph info
 * (arteck) fix ceph tree limit
-
 
 ## 2.5.4 (2026-04-23)
 * (arteck) fix erro local on storage/pve/local

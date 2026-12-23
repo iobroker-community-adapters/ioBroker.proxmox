@@ -1,9 +1,9 @@
 {
   "common": {
     "name": "proxmox",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "news": {
-      "NEXT": {
+      "3.1.0": {
         "en": "* Added the option \"Request available updates\" (off by default): the available package updates of the nodes in `node_<name>.updates`, with a button to refresh the package index. The Proxmox user needs the permission `Sys.Audit`, for the button also `Sys.Modify`\n* The device manager shows the number of available updates in the details of a node\n* Added the option \"Check for new kernel versions\" (off by default): writes the available kernel updates of the nodes to `info.newUpdate`, at the start and every hour\n* Added the vis-2 widget \"Proxmox node\" with the available updates and a button to refresh them\n* Added the widgets \"Proxmox VM or container\" and \"Proxmox node\" for the devices adapter and as web components for Aura and other UIs\n* Added an optional reboot button to the vis-2 widget for VMs and containers (#729)\n* Added the state `info.unreachable` with the role `indicator.maintenance.unreach` (inverted `info.connection`) for the type detector (#728)\n* Filled the `smart` state of SATA disks with a tab-separated table of their SMART attributes. Before, only NVMe and SAS disks got this state\n* Added a notice about the changed object IDs for users updating from 2.x (#717)\n* js-controller 8 no longer registers the Proxmox API port as a port used by the adapter (#730)",
         "de": "* Option „Verfügbare Updates abfragen“ hinzugefügt (standardmäßig aus): die verfügbaren Paket-Updates der Nodes in `node_<name>.updates`, mit einem Button zum Aktualisieren der Paketliste. Der Proxmox-Benutzer braucht das Recht `Sys.Audit`, für den Button auch `Sys.Modify`\n* Der Geräte-Manager zeigt in den Details eines Nodes die Anzahl der verfügbaren Updates\n* Option „Auf neue Kernel-Versionen prüfen“ hinzugefügt (standardmäßig aus): schreibt die verfügbaren Kernel-Updates der Nodes nach `info.newUpdate`, beim Start und jede Stunde\n* vis-2-Widget „Proxmox-Node“ mit den verfügbaren Updates und einem Button zum Aktualisieren hinzugefügt\n* Widgets „Proxmox-VM oder -Container“ und „Proxmox-Node“ für den Adapter devices und als Web-Components für Aura und andere Oberflächen hinzugefügt\n* Optionaler Button zum Neustarten im vis-2-Widget für VMs und Container (#729)\n* State `info.unreachable` mit der Rolle `indicator.maintenance.unreach` (Gegenteil von `info.connection`) für den Type-Detector hinzugefügt (#728)\n* Der State `smart` von SATA-Disks enthält jetzt eine durch Tabulatoren getrennte Tabelle ihrer SMART-Attribute. Bisher gab es diesen State nur für NVMe- und SAS-Disks\n* Hinweis auf die geänderten Objekt-IDs beim Update von 2.x hinzugefügt (#717)\n* js-controller 8 trägt den Port der Proxmox-API nicht mehr als vom Adapter belegten Port ein (#730)",
         "ru": "* Добавлена опция «Запрашивать доступные обновления» (по умолчанию выключена): доступные обновления пакетов узлов в `node_<name>.updates` и кнопка для обновления списка пакетов. Пользователю Proxmox нужно право `Sys.Audit`, для кнопки также `Sys.Modify`\n* Менеджер устройств показывает количество доступных обновлений в подробностях узла\n* Добавлена опция «Проверять наличие новых версий ядра» (по умолчанию выключена): записывает доступные обновления ядра узлов в `info.newUpdate` при запуске и каждый час\n* Добавлен виджет vis-2 «Узел Proxmox» с доступными обновлениями и кнопкой для их обновления\n* Добавлены виджеты «ВМ или контейнер Proxmox» и «Узел Proxmox» для адаптера devices и в виде веб-компонентов для Aura и других интерфейсов\n* Добавлена необязательная кнопка перезагрузки в виджет vis-2 для ВМ и контейнеров (#729)\n* Добавлено состояние `info.unreachable` с ролью `indicator.maintenance.unreach` (обратное к `info.connection`) для определения типа устройства (#728)\n* Состояние `smart` дисков SATA теперь содержит таблицу их атрибутов SMART, разделённую табуляцией. Раньше это состояние было только у дисков NVMe и SAS\n* Добавлено уведомление об изменённых ID объектов при обновлении с 2.x (#717)\n* js-controller 8 больше не регистрирует порт API Proxmox как порт, занятый адаптером (#730)",
@@ -93,19 +93,6 @@
         "pl": "fix ceph info\nfix granica drzewa ceph",
         "uk": "фіксувати дані ceph\nфіксувати обмеження ceph дерева",
         "zh-cn": "修复ceph信息\n固定雪松树限制"
-      },
-      "2.5.3": {
-        "en": "Dependencies have been updated",
-        "de": "Abhängigkeiten wurden aktualisiert",
-        "ru": "Зависимости были обновлены",
-        "pt": "As dependências foram atualizadas",
-        "nl": "Afhankelijkheden zijn bijgewerkt",
-        "fr": "Les dépendances ont été actualisées",
-        "it": "Le dipendenze sono state aggiornate",
-        "es": "Se han actualizado las dependencias",
-        "pl": "Zaktualizowano zależności",
-        "uk": "Залежність було оновлено",
-        "zh-cn": "依赖关系已更新"
       }
     },
     "connectionType": "local",
