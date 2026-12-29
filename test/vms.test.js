@@ -105,6 +105,12 @@ function makeLxcResource(overrides = {}) {
 describe('createVM', () => {
 
     describe('Alte Baumstruktur (newTreeStructure=false)', () => {
+        it('legt keinen Ordner des Typs an', async () => {
+            const adapter = makeAdapter([makeQemuResource()]);
+            await adapter.createVM();
+            assert.equal(adapter.objects['proxmox.0.qemu'], undefined);
+        });
+
         it('legt Channel-Objekte mit Unterstrich-Format an', async () => {
             const adapter = makeAdapter([makeQemuResource()]);
             await adapter.createVM();
@@ -206,6 +212,17 @@ describe('createVM', () => {
     });
 
     describe('Neue Baumstruktur (newTreeStructure=true)', () => {
+        it('legt den Ordner des Typs über den Channels an, auch wenn die Channels schon existieren', async () => {
+            const adapter = makeAdapter([makeQemuResource()], { config: { newTreeStructure: true } });
+            await adapter.createVM();
+            assert.equal(adapter.objects['proxmox.0.qemu']?.type, 'folder');
+
+            // Bestehende Installation: Channel vorhanden, Ordner fehlt
+            delete adapter.objects['proxmox.0.qemu'];
+            await adapter.createVM();
+            assert.equal(adapter.objects['proxmox.0.qemu']?.type, 'folder');
+        });
+
         it('legt Channel-Objekte mit Punkt-Format an', async () => {
             const adapter = makeAdapter([makeQemuResource()], { config: { newTreeStructure: true } });
             await adapter.createVM();
