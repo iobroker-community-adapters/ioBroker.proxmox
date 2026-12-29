@@ -587,6 +587,17 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
             return;
         }
 
+        // Zwischenebenen wie "memory" in "memory.used". Bewusst "folder": Channels liest readObjects() ein,
+        // und getNodes() würde sie beim nächsten Start als veraltet löschen.
+        const levels = name.split('.');
+        for (let i = 1; i < levels.length; i++) {
+            await this.setObjectNotExistsAsync(`${sid}.${levels.slice(0, i).join('.')}`, {
+                type: 'folder',
+                common: { name: levels[i - 1] },
+                native: {},
+            });
+        }
+
         await this.setObjectNotExistsAsync(`${sid}.${name}`, {
             type: 'state',
             common: {

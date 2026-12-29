@@ -135,6 +135,22 @@ export function getInstanceResourceIds(
 }
 
 /**
+ * Legt mit `newTreeStructure` den Ordner über den Channels an, z. B. `qemu` über `qemu.<name>`.
+ *
+ * @param ctx - Adapter-Instanz
+ * @param type - Typ der Ressource
+ */
+async function createTypeFolder(ctx: ProxmoxAdapterContext, type: string): Promise<void> {
+    if (ctx.config.newTreeStructure) {
+        await ctx.setObjectNotExistsAsync(`${ctx.namespace}.${type}`, {
+            type: 'folder',
+            common: { name: type },
+            native: {},
+        });
+    }
+}
+
+/**
  * createVM – legt VM/LXC/Storage-Channels + States beim Adapter-Start an.
  *
  * @returns IDs der Channels (ohne Namespace), die diese Proxmox-Instanz noch kennt, oder `null`, wenn
@@ -168,6 +184,7 @@ export async function createVM(this: ProxmoxAdapterContext): Promise<string[] | 
                 // BUG FIX: Separator muss zum Format in resourcesAll passen
                 resourcesKeep.push(this.config.newTreeStructure ? `${type}.${idName}` : `${type}_${idName}`);
 
+                await createTypeFolder(this, type);
                 if (!this.objects[sid]) {
                     if (idName !== resName) {
                         this.log.info(`The name "${res.name}" is used more than once, using "${sid}" for ${res.id}`);
@@ -260,6 +277,7 @@ export async function createVM(this: ProxmoxAdapterContext): Promise<string[] | 
                         ? `${this.namespace}.${type}.${storageName}`
                         : `${this.namespace}.${type}_${storageName}`;
 
+                    await createTypeFolder(this, type);
                     if (!this.objects[sid]) {
                         this.objects[sid] = {
                             type: 'channel',

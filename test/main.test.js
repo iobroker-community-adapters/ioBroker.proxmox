@@ -384,6 +384,19 @@ describe('createCustomState()', () => {
         assert.equal((inst._calls['setStateChangedAsync'] || []).length, 0);
     });
 
+    it('legt die Zwischenebenen vor dem State als Ordner an', async () => {
+        await inst.createCustomState('proxmox.0.node_pve', 'memory.used', 'size', 1);
+        const objCalls = inst._calls['setObjectNotExistsAsync'];
+        assert.deepEqual(
+            objCalls.map(([id, obj]) => [id, obj.type]),
+            [
+                // kein Channel: getNodes() würde ihn beim nächsten Start als veraltet löschen
+                ['proxmox.0.node_pve.memory', 'folder'],
+                ['proxmox.0.node_pve.memory.used', 'state'],
+            ],
+        );
+    });
+
     it('setzt role immer auf "value"', async () => {
         await inst.createCustomState('proxmox.0.node_pve', 'mystate', 'level', 50);
         const obj = inst._calls['setObjectNotExistsAsync'][0][1];
