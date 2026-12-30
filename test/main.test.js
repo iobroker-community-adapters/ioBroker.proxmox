@@ -71,9 +71,10 @@ function makeAdapter(configOverrides = {}) {
         getForeignObjectsAsync: async (pattern, type) => {
             track('getForeignObjectsAsync', pattern, type);
             // Gibt alle Objekte zurück die zum Muster passen
+            const prefix = pattern.replace(/\*$/, '');
             const result = {};
             for (const [k, v] of Object.entries(objects)) {
-                if (!type || v.type === type) result[k] = v;
+                if (k.startsWith(prefix) && (!type || v.type === type)) result[k] = v;
             }
             return result;
         },
@@ -87,18 +88,18 @@ function makeAdapter(configOverrides = {}) {
             track('extendObjectAsync', id, obj);
             objects[id] = { ...objects[id], ...obj };
         },
-        delObjectAsync: async (id, opts) => {
-            track('delObjectAsync', id, opts);
-            // Rekursiv alle Childs löschen
+        delForeignObjectAsync: async (id, opts) => {
+            track('delForeignObjectAsync', id, opts);
+            // Rekursiv alle Childs löschen. Die States bleiben absichtlich stehen (#774)
             for (const k of Object.keys(objects)) {
-                if (k === `proxmox.0.${id}` || k.startsWith(`proxmox.0.${id}.`)) {
+                if (k === id || (opts?.recursive && k.startsWith(`${id}.`))) {
                     delete objects[k];
                 }
             }
         },
-        delForeignObjectAsync: async (id) => {
-            track('delForeignObjectAsync', id);
-            delete objects[id];
+        delForeignStateAsync: async (id) => {
+            track('delForeignStateAsync', id);
+            delete states[id];
         },
 
         // Subscribe
@@ -740,7 +741,7 @@ describe('onMessage() – cleanup', () => {
         };
 
         let deleted = 0;
-        inst.delObjectAsync = async () => { deleted++; };
+        inst.delForeignObjectAsync = async () => { deleted++; };
         inst.restart = () => {};
 
         let response = null;
@@ -770,7 +771,7 @@ describe('onMessage() – cleanup', () => {
         inst.objects = { ...channels };
 
         let deleted = 0;
-        inst.delObjectAsync = async () => { deleted++; };
+        inst.delForeignObjectAsync = async () => { deleted++; };
         inst.restart = () => {};
 
         let response = null;
@@ -818,7 +819,7 @@ describe('onMessage() – cleanup', () => {
         inst.objects = {};
 
         let deleted = 0;
-        inst.delObjectAsync = async () => { deleted++; };
+        inst.delForeignObjectAsync = async () => { deleted++; };
 
         let response = null;
         inst.sendTo = (from, cmd, data) => { response = data; };
@@ -840,7 +841,7 @@ describe('onMessage() – cleanup', () => {
             'proxmox.0.qemu_zombie': { type: 'channel', native: { type: 'qemu' } },
         });
         inst.objects = { 'proxmox.0.qemu_zombie': { type: 'channel', native: { type: 'qemu' } } };
-        inst.delObjectAsync = async () => {};
+        inst.delForeignObjectAsync = async () => {};
         inst.sendTo = () => {};
 
         await inst.onMessage({ command: 'cleanup', from: 'admin.0', callback: true });
@@ -918,7 +919,7 @@ describe('onMessage() – cleanup', () => {
         };
 
         let deleted = 0;
-        inst.delObjectAsync = async () => { deleted++; };
+        inst.delForeignObjectAsync = async () => { deleted++; };
         inst.restart = () => {};
 
         let response = null;
@@ -1234,7 +1235,7 @@ describe('getNodes() – veraltete Objekte', () => {
         return inst;
     }
 
-    const deletedIds = inst => (inst._calls['delObjectAsync'] || []).map(c => c[0]);
+    const deletedIds = inst => (inst._calls['delForeignObjectAsync'] || []).map(c => c[0].replace('proxmox.0.', ''));
 
     const hostAId = ['node_a', 'qemu_vm-a'];
     const hostBId = ['node_b', 'qemu_vm-b'];
@@ -1271,7 +1272,7 @@ describe('getNodes() – veraltete Objekte', () => {
         await inst.getNodes();
 
         assert.deepEqual(deletedIds(inst), ['node_old', 'qemu_old', 'lxc_old', 'storage_old', 'qemu.old2']);
-        assert.deepEqual(inst._calls['delObjectAsync'][0][1], { recursive: true });
+        assert.deepEqual(inst._calls['delForeignObjectAsync'][0][1], { recursive: true });
         assert.equal(inst.objects['proxmox.0.node_old'], undefined);
         assert.ok(inst.objects['proxmox.0.node_a']);
     });
@@ -1316,8 +1317,8 @@ describe('getNodes() – veraltete Objekte', () => {
     it('ein Fehler beim Löschen bricht den Start nicht ab und löscht die übrigen', async () => {
         const inst = makeInstance([host('a', 'vm-a')], [...hostAId, 'node_old1', 'node_old2']);
         const deleted = [];
-        inst.delObjectAsync = async id => {
-            if (id === 'node_old1') {
+        inst.delForeignObjectAsync = async id => {
+            if (id === 'proxmox.0.node_old1') {
                 throw new Error('DB error');
             }
             deleted.push(id);
@@ -1325,8 +1326,77 @@ describe('getNodes() – veraltete Objekte', () => {
 
         await inst.getNodes();
 
-        assert.deepEqual(deleted, ['node_old2']);
+        assert.deepEqual(deleted, ['proxmox.0.node_old2']);
         assert.ok(inst._logs.warn.some(m => m.includes('node_old1')));
+    });
+});
+
+// ─── States gelöschter Objekte (#774) ─────────────────────────────────────────
+
+describe('States gelöschter Objekte (#774)', () => {
+    /** Legt einen Channel mit States an, wie er nach einem früheren Start in der Datenbank steht */
+    function addChannel(inst, id, type, stateNames) {
+        const fullId = `proxmox.0.${id}`;
+        inst._objects[fullId] = { type: 'channel', common: { name: id }, native: { type } };
+        for (const name of stateNames) {
+            inst._objects[`${fullId}.${name}`] = { type: 'state', common: { name }, native: {} };
+            inst._states[`${fullId}.${name}`] = { val: 1, ack: true };
+        }
+    }
+
+    const idsBelow = (map, id) => Object.keys(map).filter(k => k === `proxmox.0.${id}` || k.startsWith(`proxmox.0.${id}.`));
+
+    const pve = (overrides = {}) =>
+        makeProxmoxMock({
+            getNodes: async () => [{ node: 'pve', type: 'node', status: 'offline' }],
+            getClusterResources: async () => [
+                { type: 'qemu', id: 'qemu/100', name: 'web', node: 'pve', vmid: 100, status: 'stopped' },
+                { type: 'storage', id: 'storage/pve/pbs', storage: 'pbs', node: 'pve', shared: 1, status: 'available' },
+            ],
+            ...overrides,
+        });
+
+    async function start(instances) {
+        const inst = makeProxmoxInstance({ requestStorageInformation: false });
+        inst.proxmoxInstances = instances;
+        inst.proxmox = instances[0];
+        addChannel(inst, 'storage_pbs', 'storage', ['active', 'used']);
+        await inst.readObjects();
+        await inst.getNodes();
+        return inst;
+    }
+
+    it('Storage-Abfrage aus: Channel, Objekte und States werden entfernt', async () => {
+        const inst = await start([pve()]);
+
+        assert.deepEqual(idsBelow(inst._objects, 'storage_pbs'), []);
+        assert.deepEqual(idsBelow(inst._states, 'storage_pbs'), []);
+        assert.equal(inst.objects['proxmox.0.storage_pbs'], undefined);
+        assert.ok(inst._states['proxmox.0.node_pve.status'], 'die anderen States bleiben');
+        assert.ok(inst._states['proxmox.0.qemu_web.status'], 'die anderen States bleiben');
+    });
+
+    it('antwortet eine Instanz nicht, bleiben die Storage-Objekte und ihre States', async () => {
+        const offline = pve({ getNodes: async () => { throw new Error('ECONNREFUSED'); } });
+        const inst = await start([pve(), offline]);
+
+        assert.equal(idsBelow(inst._objects, 'storage_pbs').length, 3);
+        assert.equal(idsBelow(inst._states, 'storage_pbs').length, 2);
+        assert.equal((inst._calls['delForeignStateAsync'] || []).length, 0);
+    });
+
+    it('der Cleanup-Button löscht auch die States der verwaisten Maschinen', async () => {
+        const inst = makeProxmoxInstance();
+        useProxmoxMock(inst, pve());
+        addChannel(inst, 'qemu_web', 'qemu', ['status']);
+        addChannel(inst, 'qemu_old', 'qemu', ['status', 'cpu']);
+        await inst.readObjects();
+
+        await inst.onMessage({ command: 'cleanup', from: 'admin.0', callback: true });
+
+        assert.deepEqual(idsBelow(inst._objects, 'qemu_old'), []);
+        assert.deepEqual(idsBelow(inst._states, 'qemu_old'), []);
+        assert.ok(inst._states['proxmox.0.qemu_web.status']);
     });
 });
 
@@ -1388,7 +1458,7 @@ describe('Einzel-Hosts mit gleichen Namen', () => {
 
     const hostAIds = ['node_pve_a', 'qemu_web_a', 'storage_pve_local_a'];
     const hostBIds = ['node_pve_b', 'qemu_web_b', 'storage_pve_local_b'];
-    const deletedIds = inst => (inst._calls['delObjectAsync'] || []).map(c => c[0]);
+    const deletedIds = inst => (inst._calls['delForeignObjectAsync'] || []).map(c => c[0].replace('proxmox.0.', ''));
 
     it('jeder Host bekommt eigene Node-, VM- und Storage-Objekte', async () => {
         const inst = makeInstance([pve('a'), pve('b')]);
@@ -1583,7 +1653,7 @@ describe('Einzel-Hosts mit gleichen Namen', () => {
         };
         inst.getForeignObjectsAsync = async () => channels;
         let deleted = 0;
-        inst.delObjectAsync = async () => { deleted++; };
+        inst.delForeignObjectAsync = async () => { deleted++; };
         inst.restart = () => {};
         let response = null;
         inst.sendTo = (from, cmd, data) => { response = data; };

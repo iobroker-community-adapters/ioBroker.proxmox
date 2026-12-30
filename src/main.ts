@@ -536,7 +536,7 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
         for (const id of existingIds) {
             if (!keepIds.has(id)) {
                 try {
-                    await this.delObjectAsync(id, { recursive: true });
+                    await _methods.deleteObjectWithStates(this, `${this.namespace}.${id}`);
                     delete this.objects[`${this.namespace}.${id}`];
                     this.log.info(`Deleted old object "${id}"`);
                 } catch (e) {
@@ -852,9 +852,8 @@ class Proxmox extends utils.Adapter implements ProxmoxAdapterContext {
                 // Verwaiste Channels rekursiv löschen
                 let deleted = 0;
                 for (const id of toDelete) {
-                    const relId = id.replace(`${this.namespace}.`, '');
                     try {
-                        await this.delObjectAsync(relId, { recursive: true });
+                        await _methods.deleteObjectWithStates(this, id);
                         delete this.objects[id];
                         deleted++;
                         this.log.info(`Smart-Cleanup: Gelöscht → "${id}"`);

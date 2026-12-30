@@ -1,4 +1,4 @@
-import { formatUptime, getHostSuffix, withTimeout } from './methods';
+import { deleteObjectWithStates, formatUptime, getHostSuffix, withTimeout } from './methods';
 import { nodeButtonLabels, stateNames } from './translations';
 import type { ProxmoxAdapterContext, ProxmoxDiskSmartData, ProxmoxNode } from './types';
 import { createUpdateObjects, removeUpdateObjects, setUpdateStates } from './updates';
@@ -122,6 +122,28 @@ async function processDiskStates(
 }
 
 /**
+ * Entfernt die Ordner `disk_*` eines Nodes, nachdem die Abfrage abgeschaltet wurde. Sonst stünde dort ein
+ * veralteter Stand.
+ *
+ * @param ctx - Adapter-Instanz
+ * @param sid - volle ID des Node-Channels
+ */
+async function removeDiskObjects(ctx: ProxmoxAdapterContext, sid: string): Promise<void> {
+    const prefix = `${sid}.disk_`;
+    const folders = await ctx.getForeignObjectsAsync(`${prefix}*`, 'folder');
+    // Nur die Ordner direkt unter dem Node
+    const diskIds = Object.keys(folders || {}).filter(
+        id => id.startsWith(prefix) && !id.slice(prefix.length).includes('.'),
+    );
+    for (const id of diskIds) {
+        await deleteObjectWithStates(ctx, id);
+    }
+    if (diskIds.length) {
+        ctx.log.info(`Removed the disk information of "${sid}", the option is switched off`);
+    }
+}
+
+/**
  * createNodes – legt Node-Channel + States beim Adapter-Start an.
  *
  * @param nodes - Nodes aus der Proxmox-API
@@ -180,6 +202,10 @@ export async function createNodes(this: ProxmoxAdapterContext, nodes: ProxmoxNod
             await createUpdateObjects(this, sid, { node: node.node, type: node.type, host: this.proxmox?.hostId });
         } else {
             await removeUpdateObjects(this, sid);
+        }
+
+        if (!this.config.requestDiskInformation) {
+            await removeDiskObjects(this, sid);
         }
 
         await this.extendObjectAsync(`${sid}.status`, {

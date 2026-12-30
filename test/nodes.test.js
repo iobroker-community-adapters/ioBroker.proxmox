@@ -57,13 +57,16 @@ function makeAdapter(overrides = {}) {
         extendObjectAsync:       async (id, obj)  => { objects[id] = { ...(objects[id] || {}), ...obj }; },
         setStateChangedAsync:    async (id, val)  => { states[id] = typeof val === 'object' && val !== null && 'val' in val ? val.val : val; },
         setStateAsync:           async (id, val)  => { states[id] = typeof val === 'object' && val !== null && 'val' in val ? val.val : val; },
-        delObjectAsync:          async (id)       => { delete objects[id]; },
         getForeignObjectAsync:   async (id)       => objects[id] ?? null,
+        getForeignObjectsAsync:  async (pattern, type) => Object.fromEntries(
+            Object.entries(objects).filter(([id, obj]) => id.startsWith(pattern.replace(/\*$/, '')) && obj.type === type),
+        ),
         delForeignObjectAsync:   async (id)       => {
             for (const key of Object.keys(objects)) {
                 if (key === id || key.startsWith(`${id}.`)) delete objects[key];
             }
         },
+        delForeignStateAsync:    async (id)       => { delete states[id]; },
         subscribeForeignStates:  () => {},
         restart:                 () => { adapter._restarted = true; },
         _restarted: false,
@@ -183,6 +186,59 @@ describe('createNodes', () => {
 
         await assert.doesNotReject(() => adapter.createNodes([makeNode()]));
         assert.ok(adapter._logs.error.some(m => m.includes('Fehler beim Abrufen des Node-Status')));
+    });
+});
+
+// ─── Disk-Abfrage abgeschaltet (#774) ─────────────────────────────────────────
+
+describe('createNodes – Objekte der Disks (#774)', () => {
+    const SID = 'proxmox.0.node_pve';
+
+    /** Ein Node, dessen Disk sda bei einem früheren Start angelegt wurde */
+    async function createdWithDisk() {
+        const adapter = makeAdapter({ config: { requestDiskInformation: true } });
+        adapter.proxmox.getNodeDisks = async () => [{ devpath: '/dev/sda', type: 'ssd', health: 'PASSED', model: 'WDC' }];
+        await adapter.createNodes([makeNode()]);
+        assert.ok(adapter.objects[`${SID}.disk_sda.health`]);
+        assert.equal(adapter._states[`${SID}.disk_sda.health`], 'PASSED');
+        return adapter;
+    }
+
+    const diskIds = map => Object.keys(map).filter(id => id.startsWith(`${SID}.disk_`));
+    const removedLogs = adapter => adapter._logs.info.filter(m => m.includes('Removed the disk information'));
+
+    for (const status of ['online', 'offline']) {
+        it(`Abfrage aus: entfernt disk_sda samt States, Node ${status}`, async () => {
+            const adapter = await createdWithDisk();
+            adapter.config.requestDiskInformation = false;
+
+            await adapter.createNodes([makeNode({ status })]);
+
+            assert.deepEqual(diskIds(adapter.objects), []);
+            assert.deepEqual(diskIds(adapter._states), []);
+            assert.ok(adapter.objects[`${SID}.memory.used`], 'die anderen Objekte des Nodes bleiben');
+            assert.ok(adapter._states[`${SID}.memory.used`] !== undefined, 'die anderen States des Nodes bleiben');
+            assert.equal(removedLogs(adapter).length, 1);
+        });
+    }
+
+    it('Abfrage an: löscht nichts, auch wenn Proxmox die Disk nicht mehr meldet', async () => {
+        const adapter = await createdWithDisk();
+        const objectIds = diskIds(adapter.objects);
+        const stateIds = diskIds(adapter._states);
+        adapter.proxmox.getNodeDisks = async () => [];
+
+        await adapter.createNodes([makeNode()]);
+
+        assert.deepEqual(diskIds(adapter.objects), objectIds);
+        assert.deepEqual(diskIds(adapter._states), stateIds);
+    });
+
+    it('loggt nichts, wenn es keine Disk-Objekte gibt', async () => {
+        const adapter = makeAdapter();
+        await adapter.createNodes([makeNode()]);
+
+        assert.equal(removedLogs(adapter).length, 0);
     });
 });
 

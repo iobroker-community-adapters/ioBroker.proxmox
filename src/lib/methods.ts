@@ -114,6 +114,27 @@ export function removeNamespace(this: { namespace: string }, id: string): string
 }
 
 /**
+ * Löscht ein Objekt des Adapters rekursiv und danach ausdrücklich die States der gelöschten Objekte.
+ * Sonst können States ohne Objekt zurückbleiben (#774).
+ *
+ * @param ctx - Adapter-Instanz
+ * @param fullId - volle ID des Objekts, muss im Namespace des Adapters liegen
+ */
+export async function deleteObjectWithStates(ctx: ProxmoxAdapterContext, fullId: string): Promise<void> {
+    if (!fullId.startsWith(`${ctx.namespace}.`)) {
+        throw new Error(`"${fullId}" does not belong to "${ctx.namespace}"`);
+    }
+    // Vor dem Löschen lesen, danach sind die IDs nicht mehr bekannt
+    const states = await ctx.getForeignObjectsAsync(`${fullId}.*`, 'state');
+    const stateIds = Object.keys(states || {}).filter(id => id.startsWith(`${fullId}.`));
+
+    await ctx.delForeignObjectAsync(fullId, { recursive: true });
+    for (const id of stateIds) {
+        await ctx.delForeignStateAsync(id);
+    }
+}
+
+/**
  * Ersetzt ALLE Punkte in einem Wert durch Bindestriche (für State-IDs).
  * Vorher: "vm.1.2" → "vm-1.2"  (nur erster Punkt)
  * Jetzt:  "vm.1.2" → "vm-1-2"  (alle Punkte)
