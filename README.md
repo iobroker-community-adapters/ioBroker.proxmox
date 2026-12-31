@@ -34,6 +34,7 @@ Control and use data from your Proxmox VE
 	### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (copilot) Adapter requires node.js >= 22.22.2 now
 - (Brainbug01) Fixed missing parent objects: `loadavg`, `memory` and `swap` of the nodes and, with the new tree structure, `qemu`, `lxc` and `storage` are created as folders now
 
 ### 3.1.0 (2026-12-23)
