@@ -82,7 +82,7 @@ Older changes can be found in [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 The MIT License (MIT)
 
 
-Copyright (c) 2023-2026 iobroker-community-adapters <iobroker-community-adapters@gmx.de>  
+Copyright (c) 2023-2027 iobroker-community-adapters <iobroker-community-adapters@gmx.de>  
 Copyright (c) 2023 MeisterTR <meistertr.smarthome@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
