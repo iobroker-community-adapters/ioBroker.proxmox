@@ -78,10 +78,17 @@ function makeAdapter(config = {}, proxmoxOverrides = {}) {
             objects[id] = { ...(objects[id] || {}), ...obj };
         },
         getForeignObjectAsync: async id => objects[id] ?? null,
+        getForeignObjectsAsync: async (pattern, type) =>
+            Object.fromEntries(
+                Object.entries(objects).filter(([id, obj]) => id.startsWith(pattern.replace(/\*$/, '')) && obj.type === type),
+            ),
         delForeignObjectAsync: async id => {
             for (const key of Object.keys(objects)) {
                 if (key === id || key.startsWith(`${id}.`)) delete objects[key];
             }
+        },
+        delForeignStateAsync: async id => {
+            delete states[id];
         },
         setStateChangedAsync: async (id, val) => {
             states[id] = val.val;
@@ -192,11 +199,14 @@ describe('createNodes – Objekte der Updates', () => {
 
     it('entfernt die Objekte, wenn die Option abgeschaltet wurde', async () => {
         const adapter = await created(makeAdapter());
+        await adapter.setNodes([online], true);
+        assert.equal(adapter._states[`${SID}.updates.count`], 2);
         adapter.config.requestUpdateInformation = false;
 
         await adapter.createNodes([online]);
 
         assert.equal(Object.keys(adapter.objects).filter(id => id.startsWith(`${SID}.updates`)).length, 0);
+        assert.equal(Object.keys(adapter._states).filter(id => id.startsWith(`${SID}.updates`)).length, 0);
         assert.ok(adapter.objects[`${SID}.reboot`], 'die anderen Objekte des Nodes bleiben');
     });
 

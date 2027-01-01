@@ -1,4 +1,4 @@
-import { withTimeout } from './methods';
+import { deleteObjectWithStates, withTimeout } from './methods';
 import type { ProxmoxUtils } from './proxmox';
 import { updateStateNames } from './translations';
 import type { ProxmoxAdapterContext } from './types';
@@ -158,7 +158,7 @@ export async function createUpdateObjects(
  */
 export async function removeUpdateObjects(ctx: ProxmoxAdapterContext, sid: string): Promise<void> {
     if (await ctx.getForeignObjectAsync(`${sid}.updates`)) {
-        await ctx.delForeignObjectAsync(`${sid}.updates`, { recursive: true });
+        await deleteObjectWithStates(ctx, `${sid}.updates`);
         ctx.log.info(`Removed the available updates of "${sid}", the option is switched off`);
     }
 }

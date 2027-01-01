@@ -36,6 +36,7 @@ Control and use data from your Proxmox VE
 ### **WORK IN PROGRESS**
 - (copilot) Adapter requires node.js >= 22.22.2 now
 - (Brainbug01) Fixed missing parent objects: `loadavg`, `memory` and `swap` of the nodes and, with the new tree structure, `qemu`, `lxc` and `storage` are created as folders now
+- (GermanBluefox) Objects of disks are removed when the disk information is switched off, and the states of removed objects are deleted too (#774)
 
 ### 3.1.0 (2026-12-23)
 - (bluefox) Added the option "Request available updates" (off by default): the available package updates of the nodes in `node_<name>.updates`, with a button to refresh the package index. The Proxmox user needs the permission `Sys.Audit`, for the button also `Sys.Modify`
