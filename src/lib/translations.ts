@@ -16,10 +16,10 @@ export const STATUS = {
     nl: 'Status',
     fr: 'État',
     it: 'Stato',
-    es: 'Situación',
+    es: 'Estado',
     pl: 'Status',
-    uk: 'Статус на сервери',
-    'zh-cn': '现状',
+    uk: 'Статус',
+    'zh-cn': '状态',
 };
 
 export const SHUTDOWN = {
@@ -269,7 +269,7 @@ export const CONFIRM_STOP = {
     en: 'Really power off immediately, without a clean shutdown? Unsaved data can be lost.',
     de: 'Wirklich sofort ausschalten, ohne sauberes Herunterfahren? Nicht gespeicherte Daten können verloren gehen.',
     ru: 'Действительно немедленно отключить без корректного завершения работы? Несохранённые данные могут быть потеряны.',
-    pt: 'Desligar mesmo de imediato, sem um encerramento correto? Os dados não guardados podem ser perdidos.',
+    pt: 'Desligar mesmo imediatamente, sem um desligamento correto? Os dados não salvos podem ser perdidos.',
     nl: 'Echt direct uitschakelen, zonder correct af te sluiten? Niet-opgeslagen gegevens kunnen verloren gaan.',
     fr: 'Vraiment couper immédiatement, sans arrêt propre ? Les données non enregistrées peuvent être perdues.',
     it: 'Spegnere davvero subito, senza un arresto regolare? I dati non salvati possono andare persi.',
@@ -420,7 +420,7 @@ export const DEVICE_GROUPS = {
         en: 'Containers',
         de: 'Container',
         ru: 'Контейнеры',
-        pt: 'Contentores',
+        pt: 'Contêineres',
         nl: 'Containers',
         fr: 'Conteneurs',
         it: 'Container',
@@ -571,7 +571,7 @@ export function warnSingleClusterNode(): Translations {
         fr:
             `⚠️  Un seul nœud est marqué comme nœud de cluster. ` +
             `Le basculement de cluster nécessite au moins 2 nœuds avec "Cluster Node = true". ` +
-            `S'il s'agit d'un serveur unique, la конфигурация est correcte.`,
+            `S'il s'agit d'un serveur unique, la configuration est correcte.`,
         nl:
             `⚠️  Slechts 1 node is gemarkeerd als clusternode. ` +
             `Cluster-failover vereist minimaal 2 nodes met "Cluster Node = true". ` +
