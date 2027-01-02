@@ -34,6 +34,7 @@ Control and use data from your Proxmox VE
 	### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (@Apollon77) Revised all texts and the translations
 - (copilot) Adapter requires node.js >= 22.22.2 now
 - (Brainbug01) Fixed missing parent objects: `loadavg`, `memory` and `swap` of the nodes and, with the new tree structure, `qemu`, `lxc` and `storage` are created as folders now
 - (GermanBluefox) Objects of disks are removed when the disk information is switched off, and the states of removed objects are deleted too (#774)
